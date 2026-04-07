@@ -3,31 +3,31 @@
 use strict;
 use warnings;
 
-use Digest::MD5 qw(md5_hex);
+use Test::More tests => 9;
 
-print "1..6\n";
+use Digest::MD5 qw(md5_hex);
 
 my $a = Digest::MD5->new;
 $a->add("a");
 my $b = $a->clone;
 
-print "not " unless $b->clone->hexdigest eq md5_hex("a");
-print "ok 1\n";
+is($b->clone->hexdigest, md5_hex("a"),
+   "clone of partial state matches");
 
 $a->add("a");
-print "not " unless $a->hexdigest eq md5_hex("aa");
-print "ok 2\n";
+is($a->hexdigest, md5_hex("aa"),
+   "original continues independently after clone");
 
-print "not " unless $a->hexdigest eq md5_hex("");
-print "ok 3\n";
+is($a->hexdigest, md5_hex(""),
+   "hexdigest resets state");
 
 $b->add("b");
-print "not " unless $b->clone->hexdigest eq md5_hex("ab");
-print "ok 4\n";
+is($b->clone->hexdigest, md5_hex("ab"),
+   "clone after further add");
 
 $b->add("c");
-print "not " unless $b->clone->hexdigest eq md5_hex("abc");
-print "ok 5\n";
+is($b->clone->hexdigest, md5_hex("abc"),
+   "clone after two adds");
 
 # Test that cloning picks up the correct class for subclasses.
 {
@@ -39,5 +39,19 @@ $a = MD5->new;
 $a->add("a");
 $b = $a->clone;
 
-print "not " unless ref($b) eq "MD5" && $b->add("b")->hexdigest eq md5_hex("ab");
-print "ok 6\n";
+is(ref($b), "MD5", "clone preserves subclass");
+is($b->add("b")->hexdigest, md5_hex("ab"),
+   "cloned subclass computes correct digest");
+
+# Test reset() method
+my $c = Digest::MD5->new;
+$c->add("hello");
+$c->reset;
+is($c->hexdigest, md5_hex(""),
+   "reset() clears accumulated state");
+
+$c->add("world");
+$c->reset;
+$c->add("foo");
+is($c->hexdigest, md5_hex("foo"),
+   "reset() mid-stream allows fresh computation");
