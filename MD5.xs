@@ -45,6 +45,10 @@
 # define PERL_MAGIC_ext '~'
 #endif
 
+#ifndef Newx
+# define Newx(v,n,t) New(0,v,n,t)
+#endif
+
 #ifndef Newxz
 # define Newxz(v,n,t) Newz(0,v,n,t)
 #endif
@@ -127,7 +131,7 @@ STATIC int dup_md5_ctx(pTHX_ MAGIC *mg, CLONE_PARAMS *params)
 {
     MD5_CTX *new_ctx;
     PERL_UNUSED_VAR(params);
-    New(55, new_ctx, 1, MD5_CTX);
+    Newx(new_ctx, 1, MD5_CTX);
     memcpy(new_ctx, mg->mg_ptr, sizeof(MD5_CTX));
     mg->mg_ptr = (char *)new_ctx;
     return 0;
@@ -448,6 +452,8 @@ MD5Final(U8* digest, MD5_CTX *ctx)
     u2s(ctx->D, digest+12);
 }
 
+#define ADDFILE_BUFSIZ 4096
+
 #ifndef INT2PTR
 #define INT2PTR(any,d)	(any)(d)
 #endif
@@ -582,7 +588,7 @@ new(xclass)
 	if (!SvROK(xclass)) {
 	    STRLEN my_na;
 	    const char *sclass = SvPV(xclass, my_na);
-	    New(55, context, 1, MD5_CTX);
+	    Newx(context, 1, MD5_CTX);
 	    ST(0) = sv_2mortal(new_md5_ctx(aTHX_ context, sclass));
 	} else {
 	    context = get_md5_ctx(aTHX_ xclass);
@@ -598,7 +604,7 @@ clone(self)
 	const char *myname = sv_reftype(SvRV(self),TRUE);
 	MD5_CTX* context;
     PPCODE:
-	New(55, context, 1, MD5_CTX);
+	Newx(context, 1, MD5_CTX);
 	ST(0) = sv_2mortal(new_md5_ctx(aTHX_ context, myname));
 	memcpy(context,cont,sizeof(MD5_CTX));
 	XSRETURN(1);
@@ -636,13 +642,13 @@ addfile(self, fh)
 #ifdef USE_HEAP_INSTEAD_OF_STACK
 	unsigned char* buffer;
 #else
-	unsigned char buffer[4096];
+	unsigned char buffer[ADDFILE_BUFSIZ];
 #endif
 	int  n;
     CODE:
 	if (fh) {
 #ifdef USE_HEAP_INSTEAD_OF_STACK
-	    New(0, buffer, 4096, unsigned char);
+	    Newx(buffer, ADDFILE_BUFSIZ, unsigned char);
 	    assert(buffer);
 #endif
             if (fill) {
@@ -658,7 +664,7 @@ addfile(self, fh)
 	    }
 
 	    /* Process blocks until EOF or error */
-            while ( (n = PerlIO_read(fh, buffer, sizeof(buffer))) > 0) {
+            while ( (n = PerlIO_read(fh, buffer, ADDFILE_BUFSIZ)) > 0) {
 	        MD5Update(context, buffer, n);
 	    }
 #ifdef USE_HEAP_INSTEAD_OF_STACK
@@ -699,10 +705,10 @@ context(ctx, ...)
 	    STRLEN len;
 	    unsigned long blocks = SvUV(ST(1));
 	    unsigned char *buf = (unsigned char *)(SvPV(ST(2), len));
-	    ctx->A = buf[ 0] | (buf[ 1]<<8) | (buf[ 2]<<16) | (buf[ 3]<<24);
-	    ctx->B = buf[ 4] | (buf[ 5]<<8) | (buf[ 6]<<16) | (buf[ 7]<<24);
-	    ctx->C = buf[ 8] | (buf[ 9]<<8) | (buf[10]<<16) | (buf[11]<<24);
-	    ctx->D = buf[12] | (buf[13]<<8) | (buf[14]<<16) | (buf[15]<<24);
+	    ctx->A = (U32)buf[ 0] | ((U32)buf[ 1]<<8) | ((U32)buf[ 2]<<16) | ((U32)buf[ 3]<<24);
+	    ctx->B = (U32)buf[ 4] | ((U32)buf[ 5]<<8) | ((U32)buf[ 6]<<16) | ((U32)buf[ 7]<<24);
+	    ctx->C = (U32)buf[ 8] | ((U32)buf[ 9]<<8) | ((U32)buf[10]<<16) | ((U32)buf[11]<<24);
+	    ctx->D = (U32)buf[12] | ((U32)buf[13]<<8) | ((U32)buf[14]<<16) | ((U32)buf[15]<<24);
 	    ctx->bytes_low = blocks << 6;
 	    ctx->bytes_high = blocks >> 26;
 	    if (items == 4) {
